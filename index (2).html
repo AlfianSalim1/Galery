@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto Pernikahan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F7F8F6; --ink: #16221E; --muted: #5E6C66;
+    --forest: #24443A; --blush: #F1D3CD; --line: #D9E0DC;
+    --serif: "Young Serif", Georgia, serif;
+    --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #121A17; --ink: #EEF2F0; --muted: #9DAAA4; --forest: #8FC4AE; --blush: #3A2A28; --line: #2A3631; }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--paper); line-height: 1.5; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 48px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 2rem; line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: 1.3rem; margin: 36px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 22px; max-width: 46ch; }
+  label.nama { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+  input[type=text] { width: 100%; padding: 12px 14px; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 10px; }
+  .aksi { display: grid; gap: 10px; margin: 16px 0 8px; }
+  .btn { display: block; width: 100%; text-align: center; padding: 16px; font: inherit; font-weight: 600; border-radius: 12px; cursor: pointer; border: 2px solid var(--forest); }
+  .btn.utama { background: var(--forest); color: var(--paper); font-size: 1.1rem; }
+  .btn.kedua { background: transparent; color: var(--forest); }
+  .btn:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--blush); outline-offset: 2px; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  ul.status { list-style: none; padding: 0; margin: 12px 0 0; font-size: .95rem; }
+  ul.status li { padding: 8px 12px; border-radius: 8px; background: var(--blush); margin-bottom: 6px; }
+  ul.status li.ok { background: transparent; border: 1px solid var(--line); }
+  ul.status li.gagal { border: 1px solid #B3402F; background: transparent; }
+  .kepala-galeri { display: flex; align-items: baseline; justify-content: space-between; }
+  .kepala-galeri button { background: none; border: 0; font: inherit; color: var(--forest); text-decoration: underline; cursor: pointer; padding: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  figure { margin: 0; position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--line); }
+  figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  figure a.unduh { position: absolute; right: 6px; bottom: 6px; padding: 6px 10px; font-size: .85rem; font-weight: 600; text-decoration: none; color: #fff; background: rgba(22,34,30,.78); border-radius: 8px; }
+  .kosong { color: var(--muted); padding: 24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bagikan foto momenmu</h1>
+  <p class="lead">Foto yang kamu ambil di sini langsung masuk ke album pernikahan kami. Semua tamu bisa melihat dan mengunduhnya.</p>
+
+  <label class="nama" for="nama">Nama kamu (boleh dikosongkan)</label>
+  <input type="text" id="nama" maxlength="30" autocomplete="name">
+
+  <div class="aksi">
+    <button class="btn utama" type="button" id="btnKamera">Ambil foto</button>
+    <button class="btn kedua" type="button" id="btnGaleri">Pilih dari galeri HP</button>
+  </div>
+  <input type="file" id="inKamera" accept="image/*" capture="environment">
+  <input type="file" id="inGaleri" accept="image/*" multiple>
+  <ul class="status" id="status" aria-live="polite"></ul>
+
+  <div class="kepala-galeri">
+    <h2>Album bersama</h2>
+    <button type="button" id="btnMuat">Muat ulang</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="kosong" id="kosong" hidden>Belum ada foto. Jadilah yang pertama.</p>
+</main>
+
+<script>
+  // Tempel URL deployment Apps Script (berakhiran /exec) di sini.
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxFnru608UTwx763ZRxLRhtJPNAYnDud0Hj_xNns0i6buJSweIvR4jiNfyl49WZ5hXe/exec';
+
+  const $ = (s) => document.querySelector(s);
+  const siap = API_URL.startsWith('https://script.google.com/');
+
+  try { $('#nama').value = localStorage.getItem('namaTamu') || ''; } catch (e) {}
+  $('#nama').addEventListener('change', () => { try { localStorage.setItem('namaTamu', $('#nama').value); } catch (e) {} });
+
+  $('#btnKamera').addEventListener('click', () => $('#inKamera').click());
+  $('#btnGaleri').addEventListener('click', () => $('#inGaleri').click());
+  $('#btnMuat').addEventListener('click', muatGaleri);
+  ['#inKamera', '#inGaleri'].forEach((id) => {
+    $(id).addEventListener('change', (e) => { kirimSemua(Array.from(e.target.files)); e.target.value = ''; });
+  });
+
+  function perkecil(file) {
+    const MAKS = 2000;
+    return new Promise(async (resolve, reject) => {
+      try {
+        let gambar;
+        try { gambar = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+        catch (e) {
+          gambar = await new Promise((ok, gagal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = gagal; i.src = URL.createObjectURL(file); });
+        }
+        const w = gambar.width || gambar.naturalWidth, h = gambar.height || gambar.naturalHeight;
+        const k = Math.min(1, MAKS / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(gambar, 0, 0, c.width, c.height);
+        c.toBlob((b) => b ? resolve(b) : reject(new Error('gagal')), 'image/jpeg', 0.82);
+      } catch (err) { reject(err); }
+    });
+  }
+
+  function keBase64(blob) {
+    return new Promise((ok, gagal) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).split(',')[1]);
+      r.onerror = gagal;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function kirim(b64, nama) {
+    // text/plain menghindari preflight CORS yang tidak didukung Apps Script.
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ nama: nama, data: b64 })
+    });
+    const hasil = await res.json();
+    if (!hasil.ok) throw new Error(hasil.error || 'gagal');
+  }
+
+  async function kirimSemua(files) {
+    if (!siap) { pesan('Halaman belum tersambung ke Drive. Hubungi pengantin.', 'gagal'); return; }
+    const nama = $('#nama').value;
+    let adaBerhasil = false;
+    for (let i = 0; i < files.length; i++) {
+      const li = pesan('Mengirim foto ' + (i + 1) + ' dari ' + files.length + '…');
+      try {
+        await kirim(await keBase64(await perkecil(files[i])), nama);
+        li.textContent = 'Foto ' + (i + 1) + ' terkirim. Terima kasih!';
+        li.className = 'ok';
+        adaBerhasil = true;
+      } catch (err) {
+        li.textContent = 'Foto ' + (i + 1) + ' gagal terkirim. Cek sinyal, lalu ambil ulang.';
+        li.className = 'gagal';
+      }
+    }
+    if (adaBerhasil) muatGaleri();
+  }
+
+  function pesan(teks, kelas) {
+    const li = document.createElement('li');
+    li.textContent = teks;
+    if (kelas) li.className = kelas;
+    $('#status').prepend(li);
+    return li;
+  }
+
+  async function muatGaleri() {
+    if (!siap) return;
+    try {
+      const res = await fetch(API_URL);
+      const hasil = await res.json();
+      const grid = $('#grid');
+      grid.innerHTML = '';
+      $('#kosong').hidden = hasil.foto.length > 0;
+      hasil.foto.forEach((f) => {
+        const fig = document.createElement('figure');
+        const lihat = document.createElement('a');
+        lihat.href = 'https://drive.google.com/file/d/' + f.id + '/view';
+        lihat.target = '_blank'; lihat.rel = 'noopener';
+        const img = document.createElement('img');
+        img.loading = 'lazy'; img.alt = 'Foto tamu';
+        img.src = 'https://drive.google.com/thumbnail?id=' + f.id + '&sz=w480';
+        lihat.appendChild(img);
+        const unduh = document.createElement('a');
+        unduh.className = 'unduh'; unduh.textContent = 'Unduh';
+        unduh.href = 'https://drive.google.com/uc?export=download&id=' + f.id;
+        unduh.target = '_blank'; unduh.rel = 'noopener';
+        fig.appendChild(lihat); fig.appendChild(unduh);
+        grid.appendChild(fig);
+      });
+    } catch (err) {
+      pesan('Album belum bisa dimuat. Tekan Muat ulang.', 'gagal');
+    }
+  }
+
+  muatGaleri();
+</script>
+</body>
+</html>
